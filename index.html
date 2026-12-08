@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Un ramo eterno</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="gl" aria-label="Ramo de flores animado"></canvas>
+
+  <div id="intro" class="screen">
+    <div class="screen-content">
+      <span class="eyebrow">UN PEQUEÑO REGALO PARA TI</span>
+      <h1>Un pequeño<br>lugar para ti.</h1>
+      <p>Hay cosas bonitas que merecen encontrarse.</p>
+      <button id="begin">Comenzar a descubrir</button>
+      <span class="hint">Toca la pantalla para explorar</span>
+    </div>
+  </div>
+
+  <div id="explore" class="screen is-hidden">
+    <div class="screen-content">
+      <span class="eyebrow" id="stepLabel">UN DESCUBRIMIENTO</span>
+      <p id="clueText" class="clue-text">A veces, las cosas más bonitas no aparecen a primera vista.</p>
+      <button id="next">Seguir descubriendo</button>
+      <span class="hint" id="progress">01 / 05</span>
+    </div>
+  </div>
+
+  <div id="final" class="screen final-screen is-hidden">
+    <div class="screen-content">
+      <span class="eyebrow">PARA TI</span>
+      <h1>Un ramo que<br>nunca se marchita.</h1>
+      <p>Para que nunca te falten flores.<br>
+         Para recordarte lo bonito que es tu corazón.<br>
+         Y para que nunca olvides lo mucho que te quiero.</p>
+      <button id="keep">Quedarme con mi ramo</button>
+      <span class="hint">Puedes mover el dedo o el ratón para contemplarlo</span>
+    </div>
+  </div>
+
+  <div id="touchNote" aria-live="polite">Mueve el dedo o el ratón para mirar alrededor</div>
+  <script src="script.js"></script>
+</body>
+</html>

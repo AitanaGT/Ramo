@@ -1,4 +1,4 @@
-# 🌑 HIGABANA
+# 🌑 HIGANBANA
 
 *Un pequeño universo entre flores, música y oscuridad.*
 

@@ -1,0 +1,1735 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>友達 // Higanbana</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --crimson: #e11d48;
+    --paper: #f4f1ea;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #030204;
+    color: var(--paper);
+    overflow: hidden;
+    font-family: 'JetBrains Mono', monospace;
+    user-select: none;
+  }
+  canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+  canvas:active {
+    cursor: grabbing;
+  }
+  /* El ramo permanece oculto durante el recorrido */
+body.journey-active canvas {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Fondo completamente opaco durante las preguntas */
+body.journey-active #path-overlay {
+  background: #030204;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+  .serif-title {
+    font-family: 'Cormorant Garamond', serif;
+  }
+  /* Ruido sutil cinematográfico */
+  .grain-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    opacity: 0.045;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  }
+  /* Viñeta orgánica */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(2, 1, 4, 0.82) 100%);
+  }
+  /* Sliders minimalistas */
+  input[type=range] {
+    -webkit-appearance: none;
+    background: rgba(255, 255, 255, 0.14);
+    height: 2px;
+    border-radius: 999px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fb7185;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(251, 113, 133, 0.8);
+    transition: transform 0.15s ease;
+  }
+  input[type=range]::-webkit-slider-thumb:hover {
+    transform: scale(1.35);
+  }
+  .glass-panel {
+    background: rgba(10, 8, 12, 0.58);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  @keyframes pulseSlow {
+    0%, 100% { opacity: 0.45; transform: scale(1); }
+    50% { opacity: 0.95; transform: scale(1.03); }
+  }
+  .pulse-slow {
+    animation: pulseSlow 4s ease-in-out infinite;
+  }
+  @keyframes shakeErr {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+  .shake-err {
+    animation: shakeErr 0.35s ease-in-out;
+  }
+</style>
+</head>
+<body>
+
+<!-- Elemento de audio configurado con nana-del-miedo_2.mp3 -->
+<audio id="bg-audio" src="./nana-del-miedo.mp3" type="audio/mpeg" loop preload="auto"></audio>
+
+<canvas id="gl"></canvas>
+<div class="vignette"></div>
+<div class="grain-overlay"></div>
+
+<!-- PANTALLA RITUAL DE ENTRADA (Desbloquea audio e inicia el Camino) -->
+<div id="intro-gate" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#040205]/95 backdrop-blur-md transition-opacity duration-700 px-6 text-center">
+  <div class="max-w-lg flex flex-col items-center">
+    <span class="text-[10px] tracking-[0.42em] uppercase text-rose-400/80 mb-4">SPECIMEN // LILIUM &amp; LYCORIS RADIATA</span>
+    <h1 class="serif-title italic text-4xl sm:text-6xl font-normal tracking-wide text-stone-100 mb-3">
+      Jardín del Equinoccio
+    </h1>
+    <p class="text-xs sm:text-sm text-stone-400 font-light leading-relaxed max-w-md mb-8">
+      La música te acompañará durante el recorrido. Pulsa para abrir el jardín y comenzar la experiencia (<em class="text-rose-300/90">Higanbana</em>).
+    </p>
+
+    <div class="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+      <button id="btn-enter" class="group relative px-8 py-3.5 rounded-full bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 hover:border-rose-400 text-rose-100 text-xs tracking-[0.25em] uppercase transition-all duration-500 shadow-[0_0_30px_rgba(225,29,72,0.22)] hover:shadow-[0_0_45px_rgba(225,29,72,0.45)] cursor-pointer w-full sm:w-auto">
+        <span class="relative z-10">Entrar al jardín</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- RECORRIDO INTERACTIVO: 3 PARADAS OBLIGATORIAS + PARADA 04 (EL RAMO) -->
+<div id="path-overlay" class="fixed inset-0 z-40 hidden flex-col items-center justify-center bg-[#030204]/82 backdrop-blur-md transition-opacity duration-700 px-4 sm:px-6 overflow-y-auto py-8">
+  <div class="w-full max-w-xl glass-panel rounded-3xl p-5 sm:p-8 shadow-[0_0_60px_rgba(0,0,0,0.85)] border border-white/10">
+    
+    <!-- Cabecera del Sendero y Mapa de 4 Paradas -->
+    <div class="flex items-center justify-between gap-2 mb-6">
+      <span class="text-[10px] tracking-[0.32em] uppercase text-rose-400/90">SENDERO DEL EQUINOCCIO</span>
+      <span id="path-progress-label" class="text-[10px] tracking-[0.2em] uppercase text-stone-400">Parada 01 / 04</span>
+    </div>
+
+    <!-- Línea visual de progreso con 4 nodos -->
+    <div class="relative flex items-center justify-between mb-8 px-2">
+      <div class="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-[1px] bg-white/10"></div>
+      <div id="path-line-fill" class="absolute left-6 top-1/2 -translate-y-1/2 h-[1px] bg-rose-500/80 transition-all duration-500" style="width: 0%;"></div>
+
+      <!-- Nodo 1 -->
+      <div class="relative z-10 flex flex-col items-center gap-1.5">
+        <div id="node-1" class="w-8 h-8 rounded-full flex items-center justify-center text-[10px] border border-rose-400 bg-rose-950/90 text-rose-100 shadow-[0_0_15px_rgba(225,29,72,0.45)] transition-all">01</div>
+        <span class="text-[9px] tracking-widest uppercase text-stone-400">Enigma</span>
+      </div>
+      <!-- Nodo 2 -->
+      <div class="relative z-10 flex flex-col items-center gap-1.5">
+        <div id="node-2" class="w-8 h-8 rounded-full flex items-center justify-center text-[10px] border border-white/15 bg-[#09070c] text-stone-500 transition-all">02</div>
+        <span class="text-[9px] tracking-widest uppercase text-stone-500">Sintonía</span>
+      </div>
+      <!-- Nodo 3 -->
+      <div class="relative z-10 flex flex-col items-center gap-1.5">
+        <div id="node-3" class="w-8 h-8 rounded-full flex items-center justify-center text-[10px] border border-white/15 bg-[#09070c] text-stone-500 transition-all">03</div>
+        <span class="text-[9px] tracking-widest uppercase text-stone-500">Umbral</span>
+      </div>
+      <!-- Nodo 4 -->
+      <div class="relative z-10 flex flex-col items-center gap-1.5">
+        <div id="node-4" class="w-8 h-8 rounded-full flex items-center justify-center text-[10px] border border-white/15 bg-[#09070c] text-stone-500 transition-all">✦</div>
+        <span class="text-[9px] tracking-widest uppercase text-stone-500">Secreto</span>
+      </div>
+    </div>
+
+    <!-- Contenedor dinámico de cada parada -->
+    <div id="stage-box" class="min-h-[250px] flex flex-col justify-between">
+      <!-- Se rellena dinámicamente según la parada activa -->
+    </div>
+
+    <!-- Mensaje de estado / feedback -->
+    <p id="path-feedback" class="mt-4 text-center text-[11px] tracking-wider text-stone-400 min-h-[18px] transition-colors">
+      Resuelve la prueba para desbloquear el siguiente tramo.
+    </p>
+
+    <!-- Pie de navegación del camino -->
+    <div class="mt-6 pt-4 border-t border-white/10 flex items-center justify-between gap-3">
+      <button id="btn-path-audio" class="px-3.5 py-2 rounded-full border border-white/10 hover:border-rose-400/40 text-[10px] tracking-widest uppercase text-stone-300 transition cursor-pointer">
+        ♪ Sonido: ON
+      </button>
+
+      <button id="btn-next-stop" disabled class="px-6 py-2.5 rounded-full border border-white/10 bg-white/5 text-stone-500 text-[10px] tracking-[0.22em] uppercase transition-all cursor-not-allowed">
+        Siguiente Parada →
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- INTERFAZ EXPERIMENTAL / HUD MINIMALISTA (PARADA 04: EL RAMO) -->
+<div id="hud" class="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-4 sm:p-6 transition-opacity duration-500 opacity-0">
+  
+  <!-- Cabecera Superior -->
+  <div class="flex items-start justify-between gap-4">
+    <div class="pointer-events-auto">
+      <div class="flex items-center gap-2.5">
+        <span id="audio-led" class="w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e]"></span>
+        <span class="text-[10px] tracking-[0.3em] uppercase text-stone-400">HERBARIUM // 09-26 · PARADA 04</span>
+      </div>
+      <h2 class="serif-title italic text-2xl sm:text-3xl text-stone-100/95 tracking-wide mt-0.5">
+        Lilium &amp; Lycoris Radiata
+      </h2>
+      <p id="track-label" class="text-[10px] text-stone-400/80 tracking-wider mt-0.5 truncate max-w-[230px] sm:max-w-xs">
+        ♪ nana-del-miedo
+      </p>
+    </div>
+
+    <!-- Botones superiores derecha -->
+    <div class="pointer-events-auto flex items-center gap-2">
+      <button id="btn-pulse" title="Onda de choque botánica" class="glass-panel hover:border-rose-400/50 text-stone-200 px-3 py-2 rounded-full text-[10px] tracking-widest uppercase transition flex items-center gap-1.5 cursor-pointer">
+        <span class="text-rose-400">✦</span> <span class="hidden sm:inline">Pulso</span>
+      </button>
+      <button id="btn-reset" title="Centrar cámara" class="glass-panel hover:border-stone-400/50 text-stone-300 px-3 py-2 rounded-full text-[10px] tracking-widest uppercase transition cursor-pointer">
+        Reset
+      </button>
+      <button id="btn-zen" title="Ocultar interfaz (Tecla H)" class="glass-panel hover:border-stone-400/50 text-stone-300 px-3 py-2 rounded-full text-[10px] tracking-widest uppercase transition cursor-pointer">
+        Zen
+      </button>
+    </div>
+  </div>
+
+  <!-- Controles Inferiores -->
+  <div class="flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-3">
+    
+    <!-- Panel Izquierdo: Audio & Reproducción -->
+    <div class="pointer-events-auto glass-panel rounded-2xl p-3 sm:p-3.5 flex flex-wrap items-center gap-3 sm:gap-4">
+      <button id="btn-play" class="w-9 h-9 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 flex items-center justify-center text-rose-200 transition cursor-pointer" title="Pausar / Reanudar Música">
+        <span id="play-icon" class="text-xs">❚❚</span>
+      </button>
+
+      <div class="flex flex-col gap-1 min-w-[90px]">
+        <div class="flex justify-between text-[9px] uppercase tracking-widest text-stone-400">
+          <span>Volumen</span>
+          <span id="vol-val">85%</span>
+        </div>
+        <input id="vol-slider" type="range" min="0" max="1" step="0.01" value="0.85" class="w-24 sm:w-28">
+      </div>
+
+      <!-- Mini visualizador de espectro -->
+      <div class="hidden sm:flex items-end gap-[2px] h-6 px-1" id="eq-bars">
+        <div class="w-1 bg-rose-400/80 rounded-t transition-all duration-75" style="height: 20%"></div>
+        <div class="w-1 bg-rose-400/80 rounded-t transition-all duration-75" style="height: 45%"></div>
+        <div class="w-1 bg-rose-400/80 rounded-t transition-all duration-75" style="height: 70%"></div>
+        <div class="w-1 bg-rose-400/80 rounded-t transition-all duration-75" style="height: 35%"></div>
+        <div class="w-1 bg-rose-400/80 rounded-t transition-all duration-75" style="height: 60%"></div>
+        <div class="w-1 bg-rose-400/80 rounded-t transition-all duration-75" style="height: 25%"></div>
+      </div>
+    </div>
+
+    <!-- Panel Derecho: Parámetros Experimentales & Modos Espectrales -->
+    <div class="pointer-events-auto glass-panel rounded-2xl p-3 sm:p-3.5 flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5">
+      
+      <!-- Selector de Espectro -->
+      <div class="flex items-center gap-1 bg-black/40 p-1 rounded-full border border-white/5">
+        <button data-mode="0" class="mode-btn px-2.5 py-1 rounded-full text-[10px] tracking-wider uppercase transition bg-rose-500/30 text-rose-100 border border-rose-400/40 cursor-pointer">
+          Carmesí
+        </button>
+        <button data-mode="1" class="mode-btn px-2.5 py-1 rounded-full text-[10px] tracking-wider uppercase transition text-stone-400 hover:text-stone-200 cursor-pointer">
+          Espectral
+        </button>
+        <button data-mode="2" class="mode-btn px-2.5 py-1 rounded-full text-[10px] tracking-wider uppercase transition text-stone-400 hover:text-stone-200 cursor-pointer">
+          Oro / Ceniza
+        </button>
+      </div>
+
+      <!-- Control de Dispersión / Entropía -->
+      <div class="flex flex-col gap-1 min-w-[100px]">
+        <div class="flex justify-between text-[9px] uppercase tracking-widest text-stone-400">
+          <span>Dispersión</span>
+          <span id="disp-val">0%</span>
+        </div>
+        <input id="disp-slider" type="range" min="0" max="1" step="0.005" value="0" class="w-24 sm:w-28">
+      </div>
+
+      <!-- Control de Campo Magnético Cursor -->
+      <div class="flex flex-col gap-1 min-w-[100px]">
+        <div class="flex justify-between text-[9px] uppercase tracking-widest text-stone-400">
+          <span>Fuerza Cursor</span>
+          <span id="force-val">50%</span>
+        </div>
+        <input id="force-slider" type="range" min="0" max="1.5" step="0.01" value="0.5" class="w-24 sm:w-28">
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Botón flotante para salir del modo Zen -->
+<button id="btn-exit-zen" class="fixed bottom-4 right-4 z-30 glass-panel px-3.5 py-2 rounded-full text-[10px] tracking-widest uppercase text-stone-300 hover:text-white opacity-0 pointer-events-none transition-opacity duration-300 cursor-pointer">
+  Mostrar HUD
+</button>
+
+<!-- Ayuda gestual discreta -->
+<div id="gesture-hint" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-10 pointer-events-none text-[10px] tracking-[0.22em] uppercase text-stone-400/70 text-center transition-opacity duration-1000 opacity-0 whitespace-nowrap">
+  Arrastra para orbitar · Rueda / Pellizco para zoom · Mantén pulsado para atraer
+</div>
+
+<script>
+// ============================================================================
+// 1. UTILIDADES MATEMÁTICAS Y PRNG DETERMINISTA
+// ============================================================================
+const TAU = Math.PI * 2;
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+
+let _s = 20261110;
+function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
+const rnd = (a, b) => a + rand() * (b - a);
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const LIGHT = norm([-0.35, 0.55, 0.78]);
+
+// Buffers de geometría
+const PTS = [], HAIR = [], CONN = [];
+const surfSamples = [];
+
+function put(arr, p, c, v, seed, flag) {
+  arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, flag);
+}
+
+function frame(center, axis) {
+  const Z = norm(axis);
+  let X = cross([0, 1, 0], Z);
+  if (Math.hypot(...X) < 1e-3) X = [1, 0, 0];
+  X = norm(X);
+  const Y = cross(Z, X);
+  return {
+    pt: p => [
+      center[0] + X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2],
+      center[1] + X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2],
+      center[2] + X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]
+    ],
+    dir: p => [
+      X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2],
+      X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2],
+      X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]
+    ],
+  };
+}
+
+// ============================================================================
+// 2. SUPERFICIES BOTÁNICAS: LIRIOS ORIENTALES + FLORES DE ARAÑA (LYCORIS RADIATA)
+// ============================================================================
+function petalSurface(o) {
+  const N = 140, R = new Float32Array(N + 1), Zt = new Float32Array(N + 1), PH = new Float32Array(N + 1);
+  let r = (o.r0 !== undefined ? o.r0 : 0.03) * o.L, z = 0;
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, ph = o.phi0 + o.a1 * u + o.a2 * u * u * u;
+    R[i] = r; Zt[i] = z; PH[i] = ph;
+    r += Math.sin(ph) * o.L / N;
+    z += Math.cos(ph) * o.L / N;
+  }
+  const ca = Math.cos(o.az), sa = Math.sin(o.az);
+  const wPow1 = o.wPow1 || 0.78;
+  const wPow2 = o.wPow2 || 0.72;
+  const width = u => o.W * Math.pow(Math.sin(Math.PI * Math.pow(clamp(u, 0, 1), wPow1)), wPow2);
+
+  function pos(u, v) {
+    const uc = clamp(u, 0, 1), f = uc * N, i = Math.min(N - 1, f | 0), t = f - i;
+    const rr = R[i] + (R[i + 1] - R[i]) * t, zz = Zt[i] + (Zt[i + 1] - Zt[i]) * t, ph = PH[i] + (PH[i + 1] - PH[i]) * t;
+    const w = width(uc);
+    const nr = -Math.cos(ph), nz = Math.sin(ph);
+    const tw = o.tw * uc, ct = Math.cos(tw), st = Math.sin(tw);
+    const off = w * (-o.k * v * v
+      + o.ruf * Math.sin(uc * o.fr + o.ph + v * 1.3) * v * v * smooth(0.12, 0.55, uc)
+      + o.ruf * 0.5 * Math.sin(uc * o.fr * 2.3 + o.ph * 2 - v * 2.0) * Math.abs(v) * v * v * uc
+      - 0.10 * Math.exp(-(v * v) / 0.02));
+    const sv = v * w;
+    const sideAmt = sv * ct - off * st, nAmt = sv * st + off * ct;
+    const rad = rr + nr * nAmt, zloc = zz + nz * nAmt, tang = sideAmt + o.bend * uc * uc * o.L;
+    return [ca * rad - sa * tang, sa * rad + ca * tang, zloc];
+  }
+  function inner(u) {
+    const i = Math.round(clamp(u, 0, 1) * N), ph = PH[i];
+    return [-Math.cos(ph) * ca, -Math.cos(ph) * sa, Math.sin(ph)];
+  }
+  return { pos, width, inner };
+}
+
+const C = {
+  crimson: [0.82, 0.07, 0.27],
+  pink: [0.95, 0.33, 0.52],
+  pale: [1.0, 0.86, 0.91],
+  deep: [0.46, 0.01, 0.14],
+  nectar: [0.90, 0.82, 0.22],
+  backPink: [0.80, 0.42, 0.55],
+  backGreen: [0.66, 0.70, 0.34],
+  wiltY: [0.88, 0.76, 0.26],
+  wiltP: [0.74, 0.40, 0.50],
+  leafD: [0.10, 0.26, 0.08],
+  leafL: [0.32, 0.52, 0.18],
+  spiderScarlet: [0.98, 0.06, 0.14],
+  spiderBlood: [0.55, 0.01, 0.06],
+  spiderCoral: [1.0, 0.28, 0.22],
+  spiderEdge: [1.0, 0.62, 0.55],
+  spiderGold: [1.0, 0.84, 0.24],
+};
+
+function addPetal(fr, o, mode, nPts, nHair) {
+  const S = petalSurface(o);
+  const spots = [];
+  if (mode === 'lily' || mode === 'wilt') {
+    for (let i = 0; i < (mode === 'lily' ? 110 : 40); i++) {
+      spots.push([0.07 + 0.62 * Math.pow(rand(), 1.25), rnd(-0.8, 0.8), rnd(0.004, 0.011) * o.L]);
+    }
+  }
+  for (let i = 0; i < nPts; i++) {
+    const u = Math.pow(rand(), mode === 'spider' ? 0.92 : 0.85);
+    const v = rnd(-1, 1), av = Math.abs(v);
+    const P = S.pos(u, v), e = 0.004;
+    const Pu = S.pos(u + e, v), Pv = S.pos(u, v + e);
+    let nl = norm(cross([Pu[0] - P[0], Pu[1] - P[1], Pu[2] - P[2]], [Pv[0] - P[0], Pv[1] - P[1], Pv[2] - P[2]]));
+    const ni = S.inner(u);
+    if (nl[0] * ni[0] + nl[1] * ni[1] + nl[2] * ni[2] < 0) nl = [-nl[0], -nl[1], -nl[2]];
+    let n = fr.dir(nl);
+    const W = fr.pt(P);
+    let front = n[2] > 0;
+    if (!front) n = [-n[0], -n[1], -n[2]];
+
+    let c;
+    if (mode === 'leaf') {
+      c = mix3(C.leafD, C.leafL, 0.25 + 0.5 * rand() * u);
+      if (av < 0.06) c = mix3(c, C.leafL, 0.6);
+    } else if (mode === 'wilt') {
+      c = mix3(C.wiltY, C.wiltP, smooth(0.25, 0.9, av) * 0.8 + 0.15 * Math.sin(u * 9 + v * 3));
+      c = mix3(c, C.pale, smooth(0.86, 1, av) * 0.8);
+    } else if (mode === 'spider') {
+      c = mix3(C.spiderBlood, C.spiderScarlet, smooth(0.05, 0.45, u));
+      if (av < 0.18) c = mix3(c, C.spiderCoral, (1 - av / 0.18) * 0.55);
+      c = mix3(c, C.spiderEdge, smooth(0.75, 1.0, av) * 0.65);
+      c = mix3(c, C.spiderCoral, smooth(0.85, 1.0, u) * 0.5);
+    } else if (front) {
+      c = mix3(C.crimson, C.pink, smooth(0.3, 0.85, av));
+      if (av < 0.12 && u > 0.25) c = mix3(c, C.deep, 0.35 * (1 - av / 0.12));
+      c = mix3(c, C.pale, Math.max(smooth(0.8, 1.0, av), smooth(0.86, 1, u) * 0.6));
+      const nect = (1 - smooth(0.12, 0.5, u)) * (1 - smooth(0.08, 0.3 + 0.2 * (1 - u), av));
+      c = mix3(c, C.nectar, nect);
+    } else {
+      c = mix3(C.backPink, C.backGreen, (1 - smooth(0.0, 0.35, av)) * 0.75);
+      c = mix3(c, C.pale, smooth(0.8, 1, av) * 0.7);
+    }
+
+    if ((mode === 'lily' || mode === 'wilt') && (front || mode === 'wilt')) {
+      const w = S.width(u);
+      for (let s = 0; s < spots.length; s++) {
+        const sp = spots[s], du = (u - sp[0]) * o.L, dv = (v - sp[1]) * w;
+        if (du * du * 0.5 + dv * dv < sp[2] * sp[2]) {
+          c = mix3(c, C.deep, mode === 'lily' ? 0.9 : 0.5);
+          break;
+        }
+      }
+    }
+
+    const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    let sh = (0.38 + 0.82 * diff) * (0.55 + 0.45 * smooth(0, 0.3, u)) * (0.84 + 0.3 * rand());
+    if (rand() < (mode === 'spider' ? 0.065 : 0.04)) sh *= 1.55;
+    c = [Math.min(1, c[0] * sh), Math.min(1, c[1] * sh), Math.min(1, c[2] * sh)];
+    put(PTS, W, c, [0, 0, 0], rand(), 0);
+    if (i % 14 === 0) surfSamples.push(W);
+  }
+
+  for (let i = 0; i < nHair; i++) {
+    const u = 0.06 + 0.94 * Math.pow(rand(), 0.8), v = rand() < 0.5 ? -1 : 1;
+    const P = S.pos(u, v), Q = S.pos(Math.min(1.02, u + 0.03 * rnd(-1, 2)), v * 1.3);
+    let d = norm([Q[0] - P[0], Q[1] - P[1], Q[2] - P[2]]);
+    d = norm([d[0] + rnd(-.45, .45), d[1] + rnd(-.45, .45), d[2] + rnd(-.45, .45)]);
+    const len = o.L * rnd(0.025, 0.085) * (rand() < 0.1 ? 2.2 : 1) * (mode === 'leaf' ? 0.6 : 1);
+    const W = fr.pt(P), V = fr.dir(d).map(x => x * len);
+    const base = mode === 'leaf' ? [0.45, 0.6, 0.3]
+      : mode === 'wilt' ? [0.95, 0.88, 0.6]
+      : mode === 'spider' ? [0.98, 0.18, 0.25]
+      : [0.97, 0.8, 0.86];
+    const tip = mode === 'leaf' ? [0.7, 0.8, 0.55]
+      : mode === 'spider' ? [1.0, 0.72, 0.65]
+      : [1, 0.95, 0.96];
+    const seed = rand();
+    put(HAIR, W, base, V, seed, 0);
+    put(HAIR, W, tip, V, seed, 1);
+  }
+}
+
+function petalOpts(L, az, inner, droop) {
+  return {
+    L: L * rnd(0.9, 1.06), W: L * (inner ? rnd(0.2, 0.235) : rnd(0.15, 0.18)), az,
+    phi0: droop ? rnd(0.05, 0.25) : rnd(0.7, 0.9),
+    a1: droop ? rnd(0.3, 0.7) : rnd(0.9, 1.25),
+    a2: droop ? rnd(0.2, 1.2) : rnd(1.2, 2.3),
+    tw: rnd(-1.0, 1.0), bend: rnd(-0.18, 0.18), k: rnd(0.22, 0.4),
+    ruf: rnd(0.16, 0.3), fr: rnd(16, 26), ph: rnd(0, TAU),
+  };
+}
+
+function addStamens(fr, L) {
+  const base = rnd(0, TAU);
+  for (let i = 0; i < 7; i++) {
+    const pist = i === 6, a = pist ? rnd(0, TAU) : base + i * TAU / 6 + rnd(-.25, .25);
+    const len = L * (pist ? 0.78 : rnd(0.55, 0.68)), spread = pist ? 0.12 : rnd(0.28, 0.42);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const at = t => { const r = spread * len * t * t, z = len * t * (1 - 0.15 * t); return [ca * r, sa * r, z]; };
+    for (let k = 0; k < 520; k++) {
+      const t = rand(), p = at(t), j = 0.007 * L;
+      const c = pist ? [0.72, 0.8, 0.42] : mix3([0.80, 0.86, 0.36], [0.97, 0.80, 0.2], t);
+      const sh = rnd(0.7, 1.15);
+      put(PTS, fr.pt([p[0] + rnd(-j, j), p[1] + rnd(-j, j), p[2] + rnd(-j, j)]), c.map(x => Math.min(1, x * sh)), [0, 0, 0], rand(), 0);
+    }
+    const tip = at(1), t0 = at(0.96), ax = norm([tip[0] - t0[0], tip[1] - t0[1], tip[2] - t0[2]]);
+    const side = norm(cross(ax, [ca, sa, 0.3]));
+    for (let k = 0; k < (pist ? 160 : 420); k++) {
+      const s = rnd(-1, 1), th = rnd(0, TAU), rr = (pist ? 0.022 : 0.02) * L * Math.sqrt(1 - s * s);
+      const along = pist ? ax : side, o2 = cross(along, pist ? side : ax), hl = (pist ? 0.02 : 0.075) * L;
+      const p = [0, 1, 2].map(q => tip[q] + along[q] * s * hl + (o2[q] * Math.cos(th) + (pist ? side[q] : ax[q]) * Math.sin(th)) * rr);
+      const c = pist ? [0.45, 0.5, 0.22] : mix3([0.55, 0.2, 0.05], [0.9, 0.5, 0.15], rand());
+      put(PTS, fr.pt(p), c, [0, 0, 0], rand(), 0);
+    }
+  }
+}
+
+function addLily(center, axis, L, opts = {}) {
+  const fr = frame(center, axis), base = rnd(0, TAU), droop = !!opts.wilt;
+  const n = opts.n || 14000;
+  for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) {
+    const az = base + i * TAU / 3 + (k ? TAU / 6 : 0) + rnd(-.12, .12);
+    addPetal(fr, petalOpts(L, az, k === 1, droop), droop ? 'wilt' : 'lily', k ? n : n * 0.8 | 0, droop ? 380 : 650);
+  }
+  if (!droop) addStamens(fr, L);
+}
+
+function addSpiderFloret(center, axis, scale) {
+  const fr = frame(center, axis);
+  const baseAz = rnd(0, TAU);
+
+  for (let i = 0; i < 420; i++) {
+    const t = rand(), th = rnd(0, TAU);
+    const rad = scale * (0.045 + 0.02 * Math.sin(t * Math.PI));
+    const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), -0.14 * scale + t * 0.16 * scale]);
+    const c = mix3([0.24, 0.42, 0.15], [0.75, 0.12, 0.22], smooth(0.3, 1.0, t));
+    put(PTS, p, c.map(x => x * rnd(0.8, 1.15)), [0, 0, 0], rand(), 0);
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const az = baseAz + i * TAU / 6 + rnd(-0.14, 0.14);
+    const tL = scale * rnd(0.95, 1.15);
+    const opts = {
+      L: tL,
+      W: tL * rnd(0.068, 0.088),
+      r0: 0.015,
+      wPow1: 0.65,
+      wPow2: 0.55,
+      az,
+      phi0: rnd(0.45, 0.65),
+      a1: rnd(1.45, 1.85),
+      a2: rnd(1.85, 2.55),
+      tw: rnd(-1.4, 1.4),
+      bend: rnd(-0.16, 0.16),
+      k: rnd(0.15, 0.30),
+      ruf: rnd(0.48, 0.72),
+      fr: rnd(26, 38),
+      ph: rnd(0, TAU),
+    };
+    addPetal(fr, opts, 'spider', 2100, 145);
+  }
+
+  for (let i = 0; i < 7; i++) {
+    const isPistil = i === 6;
+    const a = isPistil ? rnd(0, TAU) : baseAz + i * TAU / 6 + rnd(-0.22, 0.22);
+    const len = scale * (isPistil ? rnd(2.15, 2.45) : rnd(1.75, 2.15));
+    const spread = isPistil ? rnd(0.18, 0.32) : rnd(0.42, 0.68);
+    const ca = Math.cos(a), sa = Math.sin(a);
+
+    const at = t => {
+      const r = spread * len * Math.sin(t * Math.PI * 0.62);
+      const z = len * (t - 0.12 * t * t);
+      const hook = Math.pow(t, 3.0) * 0.18 * len;
+      return [ca * r, sa * r + hook * 0.35, z];
+    };
+
+    const nPts = isPistil ? 420 : 380;
+    for (let k = 0; k < nPts; k++) {
+      const t = rand(), p = at(t), j = 0.006 * scale;
+      let c = mix3(C.spiderBlood, C.spiderScarlet, smooth(0.0, 0.55, t));
+      if (t > 0.75) c = mix3(c, C.spiderCoral, (t - 0.75) * 2.2);
+      const sh = rnd(0.85, 1.35);
+      const wp = fr.pt([p[0] + rnd(-j, j), p[1] + rnd(-j, j), p[2] + rnd(-j, j)]);
+      put(PTS, wp, c.map(x => Math.min(1, x * sh)), [0, 0, 0], rand(), 0);
+      if (k % 35 === 0) surfSamples.push(wp);
+    }
+
+    if (!isPistil) {
+      const p0 = fr.pt(at(0.35)), p1 = fr.pt(at(0.95));
+      const vec = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+      const s = rand();
+      put(HAIR, p0, [0.95, 0.12, 0.2], vec, s, 0);
+      put(HAIR, p0, [1.0, 0.78, 0.3], vec, s, 1);
+    }
+
+    const tip = at(1), t0 = at(0.95);
+    const ax = norm([tip[0] - t0[0], tip[1] - t0[1], tip[2] - t0[2]]);
+    const side = norm(cross(ax, [ca, sa, 0.2]));
+    const o2 = cross(side, ax);
+    const nAnther = isPistil ? 70 : 190;
+    for (let k = 0; k < nAnther; k++) {
+      const s = rnd(-1, 1), th = rnd(0, TAU);
+      const rr = (isPistil ? 0.014 : 0.022) * scale * Math.sqrt(1 - s * s);
+      const hl = (isPistil ? 0.015 : 0.068) * scale;
+      const p = [0, 1, 2].map(q =>
+        tip[q] + side[q] * s * hl + (o2[q] * Math.cos(th) + ax[q] * Math.sin(th)) * rr
+      );
+      const c = isPistil
+        ? [1.0, 0.25, 0.35]
+        : mix3([0.92, 0.52, 0.06], C.spiderGold, rand());
+      put(PTS, fr.pt(p), c, [0, 0, 0], rand(), 0);
+    }
+  }
+}
+
+function addSpiderLilyUmbel(center, axis, scale) {
+  const fr = frame(center, axis);
+  const nFlorets = 6;
+  const startAz = rnd(0, TAU);
+
+  for (let b = 0; b < 2; b++) {
+    const baz = startAz + b * Math.PI + 0.4;
+    addPetal(fr, {
+      L: scale * 0.48, W: scale * 0.09, az: baz,
+      phi0: 1.1, a1: 0.8, a2: 0.6, tw: 0.4, bend: 0.1, k: 0.3, ruf: 0.1, fr: 12, ph: 0
+    }, 'wilt', 650, 40);
+  }
+
+  for (let i = 0; i < nFlorets; i++) {
+    const az = startAz + i * TAU / nFlorets + rnd(-0.12, 0.12);
+    const tilt = rnd(0.88, 1.15);
+    const localDir = norm([
+      Math.cos(az) * Math.sin(tilt),
+      Math.sin(az) * Math.sin(tilt),
+      Math.cos(tilt)
+    ]);
+    const worldDir = fr.dir(localDir);
+
+    const pedLen = scale * rnd(0.18, 0.26);
+    const floretBase = [
+      center[0] + worldDir[0] * pedLen,
+      center[1] + worldDir[1] * pedLen,
+      center[2] + worldDir[2] * pedLen
+    ];
+    addStem(center, [
+      (center[0] + floretBase[0]) * 0.5,
+      (center[1] + floretBase[1]) * 0.5 + 0.02 * scale,
+      (center[2] + floretBase[2]) * 0.5
+    ], floretBase, 0.011 * scale, 350);
+
+    addSpiderFloret(floretBase, worldDir, scale * rnd(0.88, 1.05));
+  }
+}
+
+function addLeaf(origin, axis, az, L) {
+  const fr = frame(origin, axis);
+  addPetal(fr, {
+    L, W: L * 0.13, az, phi0: rnd(0.9, 1.3), a1: rnd(0.2, 0.6), a2: rnd(0, 0.5),
+    tw: rnd(-.5, .5), bend: rnd(-.1, .1), k: 0.5, ruf: 0.05, fr: 9, ph: rnd(0, TAU)
+  }, 'leaf', 6200, 150);
+}
+
+function addBud(center, axis, L) {
+  const fr = frame(center, axis);
+  for (let i = 0; i < 8500; i++) {
+    const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
+    const rad = 0.17 * L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.8) * (1 + 0.1 * rib);
+    const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), s * L]);
+    let n = fr.dir(norm([Math.cos(th), Math.sin(th), 0.25 - s * 0.5]));
+    if (n[2] < 0) n = n.map(x => -x);
+    let c = mix3([0.28, 0.46, 0.14], [0.88, 0.84, 0.3], smooth(0.05, 0.55, s));
+    if (rib < -0.75) c = mix3(c, [0.3, 0.4, 0.1], 0.6);
+    const sh = (0.3 + 0.8 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) * rnd(0.85, 1.15);
+    put(PTS, p, c.map(x => Math.min(1, x * sh)), [0, 0, 0], rand(), 0);
+    if (i % 14 === 0) surfSamples.push(p);
+    if (i % 22 === 0) {
+      const d = fr.dir(norm([Math.cos(th) + rnd(-.4, .4), Math.sin(th) + rnd(-.4, .4), rnd(-.3, .5)])).map(x => x * L * rnd(0.02, 0.05));
+      const seed = rand();
+      put(HAIR, p, [0.9, 0.88, 0.5], d, seed, 0);
+      put(HAIR, p, [1, 1, 0.85], d, seed, 1);
+    }
+  }
+}
+
+function addStem(a, ctrl, b, rad, count = 4000) {
+  for (let i = 0; i < count; i++) {
+    const t = rand(), m = 1 - t, th = rnd(0, TAU);
+    const c = [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
+    const n = [Math.cos(th), 0, Math.sin(th)];
+    const p = [c[0] + n[0] * rad, c[1], c[2] + n[2] * rad];
+    const sh = (0.25 + 0.75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.8, 1.15);
+    put(PTS, p, [0.22 * sh, 0.42 * sh, 0.13 * sh], [0, 0, 0], rand(), 0);
+    if (i % 40 === 0) surfSamples.push(p);
+  }
+}
+
+// ============================================================================
+// 3. CONSTRUCCIÓN DEL RAMO HÍBRIDO Y ATMÓSFERA DE ESPORAS
+// ============================================================================
+function buildScene() {
+  const root = [0.08, -2.55, -0.35];
+
+  const lilies = [
+    { c: [-0.52, 0.82, 0.02], a: [-0.72, 0.28, 0.63], L: 1.12 },
+    { c: [0.54, 0.16, 0.28], a: [0.30, 0.02, 0.95], L: 1.16 },
+    { c: [-0.58, -0.85, 0.12], a: [-0.42, -0.5, 0.75], L: 1.12 },
+  ];
+  const wilt = { c: [0.78, -0.82, -0.1], a: [0.22, -0.95, 0.2], L: 0.92 };
+  const bud = { c: [0.28, 1.25, -0.3], a: [0.22, 0.95, 0.15], L: 0.70 };
+
+  const spiderLilies = [
+    { c: [-0.14, 1.38, 0.16], a: [-0.16, 0.86, 0.48], S: 0.56 },
+    { c: [0.88, 0.88, -0.06], a: [0.64, 0.58, 0.50], S: 0.52 },
+    { c: [-0.96, -0.10, 0.20], a: [-0.74, -0.08, 0.66], S: 0.50 },
+    { c: [0.16, -0.46, 0.44], a: [0.15, -0.22, 0.96], S: 0.46 },
+  ];
+
+  for (const f of [...lilies, wilt, bud]) {
+    const ax = norm(f.a);
+    const back = [f.c[0] - ax[0] * 0.7, f.c[1] - ax[1] * 0.7 - 0.3, f.c[2] - ax[2] * 0.7];
+    addStem(f.c, back, root, 0.031, 3800);
+  }
+
+  for (const sp of spiderLilies) {
+    const ax = norm(sp.a);
+    const back = [sp.c[0] - ax[0] * 0.55, sp.c[1] - ax[1] * 0.65 - 0.35, sp.c[2] - ax[2] * 0.55];
+    addStem(sp.c, back, root, 0.021, 3200);
+  }
+
+  addLeaf([0.05, 0.75, -0.3], [0.2, 0.9, 0.3], 0.3, 0.9);
+  addLeaf([0.1, -0.2, -0.3], [-0.1, 0.9, 0.3], 2.6, 0.85);
+  addLeaf([0.2, -0.5, -0.35], [0.5, 0.7, 0.3], 0.0, 0.95);
+  addLeaf([0.1, -1.4, -0.3], [-0.5, 0.6, 0.4], 3.3, 0.8);
+  addLeaf([0.55, 0.9, -0.4], [0.6, 0.6, 0.2], 0.4, 0.7);
+  addLeaf([-0.35, -0.9, -0.32], [-0.65, 0.5, 0.35], 1.8, 0.78);
+
+  addBud(bud.c, bud.a, bud.L);
+  addLily(wilt.c, wilt.a, wilt.L, { wilt: true, n: 8500 });
+  for (const f of lilies) addLily(f.c, f.a, f.L, { n: 13500 });
+  for (const sp of spiderLilies) addSpiderLilyUmbel(sp.c, sp.a, sp.S);
+
+  for (let i = 0; i < 2400; i++) {
+    const r = rnd(0.4, 3.4);
+    const th = rnd(0, TAU);
+    const y = rnd(-2.4, 2.4);
+    const p = [Math.cos(th) * r, y, Math.sin(th) * r * 0.85];
+    const isGold = rand() < 0.45;
+    const col = isGold ? [1.0, 0.78, 0.35] : [0.98, 0.24, 0.42];
+    const drift = [rnd(-0.3, 0.3), rnd(0.1, 0.5), rnd(-0.3, 0.3)];
+    put(PTS, p, col, drift, rand(), 1.0);
+  }
+
+  const bins = new Map(), bh = 0.022;
+  surfSamples.forEach((p, i) => {
+    const k = Math.floor(p[1] / bh);
+    if (!bins.has(k)) bins.set(k, []);
+    bins.get(k).push(i);
+  });
+  let made = 0, guard = 0;
+  while (made < 6800 && guard++ < 220000) {
+    const a = surfSamples[rand() * surfSamples.length | 0];
+    const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1);
+    if (!row) continue;
+    const b = surfSamples[row[rand() * row.length | 0]];
+    const dx = Math.abs(a[0] - b[0]);
+    if (dx < 0.22 || dx > 1.35) continue;
+    const z = Math.min(a[2], b[2]) - rnd(0.18, 0.52), g = rnd(0.32, 0.92);
+    const col = [g, g * 0.92, g * 0.90];
+    put(CONN, [a[0], a[1], z], col, [0, 0, 0], rand(), 0);
+    put(CONN, [b[0], b[1], z], col, [0, 0, 0], rand(), 0);
+    made++;
+  }
+}
+buildScene();
+
+// ============================================================================
+// 4. SHADERS WEBGL EXPERIMENTALES
+// ============================================================================
+const VS = `
+attribute vec3 aPos, aCol, aVec;
+attribute vec2 aSF;
+
+uniform mat3 uR;
+uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair;
+uniform float uZoom, uBass, uMid, uHigh, uDisp, uPulse, uForce;
+uniform vec3 uCursor3D;
+uniform int uMode;
+
+varying vec4 vC;
+
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y*1.9 + t*0.55) + 0.6*sin(p.z*3.1 + p.x*1.3 + t*0.37),
+    sin(p.x*2.2 + t*0.47 + 1.7) + 0.6*sin(p.z*2.7 - t*0.41 + p.y*0.9),
+    sin(p.x*2.9 + p.y*1.1 + t*0.43) + 0.6*sin(p.y*2.5 - t*0.52)
+  );
+}
+
+vec3 rotY(vec3 p, float a){
+  float c = cos(a), s = sin(a);
+  return vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z);
+}
+
+void main(){
+  float s = aSF.x;
+  float flag = aSF.y;
+  vec3 p = aPos;
+
+  bool isSpore = (flag > 0.5 && length(aVec) > 0.001 && uHair < 0.0);
+
+  float breathAmp = 0.042 + uBass * 0.065;
+  p += breathAmp * flow(p, uT);
+  p += (0.012 + uMid * 0.024) * flow(p * 3.7 + 4.0, uT * 1.9);
+
+  float shimmer = 0.0035 + uHigh * 0.012;
+  p += shimmer * vec3(sin(uT*2.3 + s*90.0), cos(uT*2.9 + s*70.0), sin(uT*1.7 + s*50.0));
+
+  if (isSpore) {
+    p += aVec * sin(uT * 0.6 + s * 20.0) * 0.65;
+    p.y = mod(p.y + uT * 0.14 + s * 4.8 + 2.4, 4.8) - 2.4;
+  } else if (uHair >= 0.0) {
+    float tip = flag;
+    vec3 hv = aVec * (uHair + uMid * 1.1) * (0.7 + 0.5 * sin(uT * 1.4 + s * 40.0));
+    hv += length(aVec) * (0.4 + uHigh * 0.7) * vec3(sin(uT*2.1 + s*61.0), cos(uT*1.7 + s*47.0), sin(uT*1.3 + s*29.0));
+    p += tip * hv;
+  }
+
+  float entropy = uDisp + uPulse * 0.65;
+  if (entropy > 0.001) {
+    vec3 dir = normalize(p + vec3(sin(s*31.0), cos(s*17.0), sin(s*43.0)) * 0.35 + 1e-4);
+    float burst = entropy * entropy * (1.2 + 2.4 * s);
+    p += dir * burst + flow(p * 1.6, uT * 1.4) * entropy * 0.85;
+    p = rotY(p, entropy * (1.4 + s * 1.8));
+  }
+
+  vec3 diffC = p - uCursor3D;
+  float distC = length(diffC);
+  if (distC < 1.35 && abs(uForce) > 0.001) {
+    float falloff = pow(1.0 - distC / 1.35, 2.0);
+    vec3 swirl = cross(vec3(0.0, 1.0, 0.0), diffC);
+    p += (normalize(diffC + 1e-4) * uForce * 0.38 + swirl * abs(uForce) * 0.25) * falloff;
+  }
+
+  vec3 q = uR * p;
+  float camDist = 6.0 / uZoom;
+  float w = max(0.35, camDist - q.z);
+  gl_Position = vec4(q.x * uF / uAsp, (q.y + 0.18) * uF, (-q.z * 0.12 - uBias) * w, w);
+
+  float audioSize = 1.0 + uBass * 0.28 + (isSpore ? uHigh * 0.9 : 0.0);
+  gl_PointSize = clamp(uPs * audioSize * (6.0 / w), 1.0, 14.0);
+
+  vec3 col = aCol;
+  if (uMode == 1) {
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 cold = vec3(0.08 + col.b * 0.5, 0.45 + col.r * 0.55, 0.85 + lum * 0.2);
+    vec3 uvGlow = vec3(0.65 * col.r, 0.25 * col.g, 1.0) * (0.7 + 0.6 * sin(uT * 2.0 + s * 12.0));
+    col = mix(cold, uvGlow, smoothstep(0.15, 0.85, col.r));
+  } else if (uMode == 2) {
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 ash = vec3(lum * 0.88, lum * 0.83, lum * 0.78);
+    vec3 gold = vec3(1.0, 0.76, 0.24) * (lum * 1.45);
+    col = mix(ash, gold, smoothstep(0.25, 0.75, col.r - col.g * 0.5));
+  }
+
+  col += col * (uHigh * 0.35 + uPulse * 0.45);
+
+  float tipAlpha = (uHair >= 0.0) ? (1.0 - 0.45 * flag) : (isSpore ? 0.85 : 1.0);
+  vC = vec4(col, uAlpha * tipAlpha);
+}`;
+
+const FS = `
+precision mediump float;
+varying vec4 vC;
+void main(){
+  gl_FragColor = vC;
+}`;
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    throw new Error(gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+const loc = {};
+for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
+
+const U = {};
+for (const n of [
+  'uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair',
+  'uZoom', 'uBass', 'uMid', 'uHigh', 'uDisp', 'uPulse', 'uForce', 'uCursor3D', 'uMode'
+]) {
+  U[n] = gl.getUniformLocation(prog, n);
+}
+
+function makeBuf(arr) {
+  const b = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+  return { b, n: arr.length / 11 };
+}
+
+const B = {
+  pts: makeBuf(PTS),
+  hair: makeBuf(HAIR),
+  conn: makeBuf(CONN)
+};
+
+function bindBuf(o) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.b);
+  const S = 44;
+  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aVec); gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 24);
+  gl.enableVertexAttribArray(loc.aSF);  gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 36);
+}
+
+// ============================================================================
+// 5. SISTEMA DE AUDIO CONTINUO (nana-del-miedo.mp3 + SINTETIZADOR BACKUP)
+// ============================================================================
+const audioEl = document.getElementById('bg-audio');
+const trackLabel = document.getElementById('track-label');
+const playIcon = document.getElementById('play-icon');
+const audioLed = document.getElementById('audio-led');
+const eqBars = document.querySelectorAll('#eq-bars div');
+const btnPathAudio = document.getElementById('btn-path-audio');
+
+let audioCtx = null;
+let analyser = null;
+let freqData = null;
+let isPlaying = false;
+
+let currentTrackName = 'nana-del-miedo.mp3';
+
+// El volumen se controla desde el reproductor
+audioEl.volume = parseFloat(document.getElementById('vol-slider').value);
+audioEl.muted = false;
+
+function initAudioGraph() {
+  // El audio principal NO pasa por Web Audio: así también suena al abrir
+  // index.html directamente desde el ordenador (file://).
+  if (audioCtx) return;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (AudioContextClass) audioCtx = new AudioContextClass();
+  // Sin MediaElementAudioSourceNode: algunos navegadores silencian esa ruta
+  // cuando la página se abre como archivo local.
+}
+
+// Efectos cortos para los botones. Se inicializan en el primer clic del usuario
+// para respetar las restricciones de reproducción automática del navegador.
+function playUiSound(kind = 'click') {
+  try {
+    initAudioGraph();
+    if (!audioCtx) return;
+
+    const startSound = () => {
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      const tones = {
+        click: [660, 440],
+        success: [523, 784, 1046],
+        error: [220, 165]
+      };
+      const notes = tones[kind] || tones.click;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[0], now);
+      if (notes.length > 1) {
+        osc.frequency.setValueAtTime(notes[1], now + 0.045);
+      }
+      if (notes.length > 2) {
+        osc.frequency.setValueAtTime(notes[2], now + 0.09);
+      }
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.075, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    };
+
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().then(startSound).catch(() => {});
+    } else {
+      startSound();
+    }
+  } catch (error) {
+    console.warn('No se pudo reproducir el sonido de interfaz:', error);
+  }
+}
+
+// Sonido general para los botones, incluidos los que se crean dinámicamente.
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button || button.disabled) return;
+  if (button.id === 'btn-enter') playUiSound('success');
+  else playUiSound('click');
+}, true);
+
+function updateAudioButtonsUI() {
+  playIcon.textContent = isPlaying ? '❚❚' : '▶';
+
+  btnPathAudio.textContent = isPlaying
+    ? '♪ Sonido: ON'
+    : '♪ Sonido: OFF';
+
+  if (isPlaying) {
+    audioLed.classList.add('animate-pulse');
+  } else {
+    audioLed.classList.remove('animate-pulse');
+  }
+}
+
+async function startExperienceAudio() {
+  try {
+    // Reproducción directa del MP3. Se llama a play() inmediatamente desde
+    // el clic del usuario, sin pasar la canción por Web Audio.
+    audioEl.muted = false;
+    audioEl.volume = parseFloat(volSlider.value);
+    const playPromise = audioEl.play();
+    await playPromise;
+
+    isPlaying = true;
+    trackLabel.textContent = '♪ ' + currentTrackName;
+    updateAudioButtonsUI();
+  } catch (error) {
+    isPlaying = false;
+    updateAudioButtonsUI();
+    trackLabel.textContent = 'ERROR: No se pudo reproducir el MP3';
+    console.error('Error reproduciendo nana-del-miedo.mp3:', error);
+
+    const feedback = document.getElementById('path-feedback');
+    if (feedback) {
+      feedback.textContent = 'No se ha podido reproducir la canción. Comprueba que nana-del-miedo.mp3 esté en la misma carpeta que index.html.';
+      feedback.style.color = '#fb7185';
+    }
+  }
+}
+
+async function togglePlayPause() {
+  if (!audioCtx) {
+    await startExperienceAudio();
+    return;
+  }
+
+  if (isPlaying) {
+    audioEl.pause();
+    isPlaying = false;
+  } else {
+    await startExperienceAudio();
+    return;
+  }
+
+  updateAudioButtonsUI();
+}
+
+// Actualizar el estado si el navegador pausa el audio
+audioEl.addEventListener('play', () => {
+  isPlaying = true;
+  updateAudioButtonsUI();
+});
+
+audioEl.addEventListener('pause', () => {
+  isPlaying = false;
+  updateAudioButtonsUI();
+});
+
+audioEl.addEventListener('error', () => {
+  console.error('No se encuentra o no se puede leer el MP3:', audioEl.error);
+
+  trackLabel.textContent = 'ERROR AL CARGAR nana-del-miedo.mp3';
+});
+
+// La canción viene incluida junto al HTML; no hace falta cargar ningún archivo.
+
+// Botones de reproducción
+document.getElementById('btn-play')
+  .addEventListener('click', togglePlayPause);
+
+btnPathAudio.addEventListener('click', togglePlayPause);
+
+// Control de volumen
+const volSlider = document.getElementById('vol-slider');
+const volVal = document.getElementById('vol-val');
+
+volSlider.addEventListener('input', () => {
+  const v = parseFloat(volSlider.value);
+
+  volVal.textContent = Math.round(v * 100) + '%';
+
+  audioEl.volume = v;
+});
+
+// Volumen inicial
+volVal.textContent =
+  Math.round(parseFloat(volSlider.value) * 100) + '%';
+
+// ============================================================================
+// 6. CAMINO INTERACTIVO: 3 PARADAS OBLIGATORIAS + PARADA 04 (EL RAMO)
+// ============================================================================
+const pathOverlay = document.getElementById('path-overlay');
+const stageBox = document.getElementById('stage-box');
+const pathFeedback = document.getElementById('path-feedback');
+const pathProgressLabel = document.getElementById('path-progress-label');
+const pathLineFill = document.getElementById('path-line-fill');
+const btnNextStop = document.getElementById('btn-next-stop');
+
+const journey = {
+  stop: 1, // 1, 2, 3 -> 4 (El Ramo)
+  solved: [false, false, false]
+};
+
+function setFeedback(text, state = 'neutral') {
+  pathFeedback.textContent = text;
+  pathFeedback.className = 'mt-4 text-center text-[11px] tracking-wider min-h-[18px] transition-colors ';
+  if (state === 'ok') {
+    pathFeedback.className += 'text-emerald-400';
+  } else if (state === 'err') {
+    pathFeedback.className += 'text-rose-400 shake-err';
+    setTimeout(() => pathFeedback.classList.remove('shake-err'), 400);
+  } else {
+    pathFeedback.className += 'text-stone-400';
+  }
+}
+
+function updateNextButton(unlocked) {
+  btnNextStop.disabled = !unlocked;
+  if (unlocked) {
+    btnNextStop.className = 'px-6 py-2.5 rounded-full bg-rose-950/80 hover:bg-rose-900 border border-rose-400/60 text-rose-100 text-[10px] tracking-[0.22em] uppercase transition-all shadow-[0_0_25px_rgba(225,29,72,0.35)] cursor-pointer';
+    btnNextStop.textContent = journey.stop === 3 ? 'Revelar el Secreto ✦' : 'Siguiente Parada →';
+  } else {
+    btnNextStop.className = 'px-6 py-2.5 rounded-full border border-white/10 bg-white/5 text-stone-500 text-[10px] tracking-[0.22em] uppercase transition-all cursor-not-allowed';
+    btnNextStop.textContent = 'Siguiente Parada →';
+  }
+}
+
+function updateStepperUI() {
+  pathProgressLabel.textContent = `Parada 0${journey.stop} / 04`;
+  const pct = ((journey.stop - 1) / 3) * 84;
+  pathLineFill.style.width = pct + '%';
+
+  for (let i = 1; i <= 4; i++) {
+    const node = document.getElementById('node-' + i);
+    const label = node.nextElementSibling;
+    if (i < journey.stop) {
+      node.className = 'w-8 h-8 rounded-full flex items-center justify-center text-[10px] border border-emerald-400/60 bg-emerald-950/60 text-emerald-200 transition-all';
+      node.textContent = '✓';
+      label.className = 'text-[9px] tracking-widest uppercase text-emerald-300/80';
+    } else if (i === journey.stop) {
+      node.className = 'w-8 h-8 rounded-full flex items-center justify-center text-[10px] border border-rose-400 bg-rose-950/90 text-rose-100 shadow-[0_0_15px_rgba(225,29,72,0.5)] transition-all';
+      node.textContent = i === 4 ? '✦' : '0' + i;
+      label.className = 'text-[9px] tracking-widest uppercase text-rose-200';
+    } else {
+      node.className = 'w-8 h-8 rounded-full flex items-center justify-center text-[10px] border border-white/15 bg-[#09070c] text-stone-500 transition-all';
+      node.textContent = i === 4 ? '✦' : '0' + i;
+      label.className = 'text-[9px] tracking-widest uppercase text-stone-500';
+    }
+  }
+}
+
+function renderStop(num) {
+  journey.stop = num;
+  updateStepperUI();
+  const alreadySolved = journey.solved[num - 1];
+  updateNextButton(alreadySolved);
+
+  // PARADA 01: EL ENIGMA BOTÁNICO (Acertijo de selección)
+  if (num === 1) {
+    setFeedback(alreadySolved ? 'Enigma superado. Puedes avanzar.' : 'Elige la respuesta correcta para abrir el paso.');
+    stageBox.innerHTML = `
+      <div>
+        <span class="text-[10px] tracking-[0.28em] uppercase text-stone-400">PARADA 01 // EL ENIGMA DEL EQUINOCCIO</span>
+        <h3 class="serif-title italic text-3xl text-stone-100 mt-1 mb-3">La Flor que Nunca Ve sus Hojas</h3>
+        <p class="text-xs text-stone-300/90 leading-relaxed mb-5">
+          "Florezco en el umbral del otoño con filamentos carmesí como patas de araña. Cuando brotan mis flores, mis hojas duermen bajo tierra; cuando nacen mis hojas, yo ya he partido. ¿Qué nombre recibo en el equinoccio?"
+        </p>
+        <div class="grid grid-cols-1 gap-2.5" id="riddle-options">
+          <button data-ans="wrong1" class="riddle-btn text-left px-4 py-3 rounded-xl border border-white/10 bg-white/5 hover:border-rose-400/50 hover:bg-rose-950/30 text-xs text-stone-200 transition cursor-pointer flex items-center justify-between">
+            <span>I. Sakura (Cerezo de Primavera)</span>
+            <span class="text-[10px] text-stone-500">選択</span>
+          </button>
+          <button data-ans="correct" class="riddle-btn text-left px-4 py-3 rounded-xl border ${alreadySolved ? 'border-emerald-400/60 bg-emerald-950/40 text-emerald-100' : 'border-white/10 bg-white/5 hover:border-rose-400/50 hover:bg-rose-950/30 text-stone-200'} text-xs transition cursor-pointer flex items-center justify-between">
+            <span>II. Higanbana (Lycoris Radiata)</span>
+            <span class="text-[10px] text-rose-400/80">彼岸花</span>
+          </button>
+          <button data-ans="wrong2" class="riddle-btn text-left px-4 py-3 rounded-xl border border-white/10 bg-white/5 hover:border-rose-400/50 hover:bg-rose-950/30 text-xs text-stone-200 transition cursor-pointer flex items-center justify-between">
+            <span>III. Tsubaki (Camelia de Invierno)</span>
+            <span class="text-[10px] text-stone-500">選択</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    stageBox.querySelectorAll('.riddle-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.ans === 'correct') {
+          journey.solved[0] = true;
+          shockPulse = 0.85;
+          stageBox.querySelectorAll('.riddle-btn').forEach(b => {
+            b.className = 'riddle-btn text-left px-4 py-3 rounded-xl border border-white/10 bg-white/5 text-xs text-stone-500 flex items-center justify-between';
+          });
+          btn.className = 'riddle-btn text-left px-4 py-3 rounded-xl border border-emerald-400/60 bg-emerald-950/40 text-xs text-emerald-100 flex items-center justify-between';
+          setFeedback('Correcto. La Higanbana reconoce tu paso.', 'ok');
+          updateNextButton(true);
+        } else {
+          btn.classList.add('border-rose-500/70', 'bg-rose-950/40');
+          setFeedback('Incorrecto. Pista: su nombre significa "flor de la otra orilla".', 'err');
+        }
+      });
+    });
+  }
+
+  // PARADA 02: SINTONÍA DE PÉTALOS (Secuencia de memoria visual)
+  else if (num === 2) {
+    setFeedback(alreadySolved ? 'Secuencia armonizada. Puedes avanzar.' : 'Observa el destello de los 4 nodos y repite el orden.');
+    stageBox.innerHTML = `
+      <div>
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] tracking-[0.28em] uppercase text-stone-400">PARADA 02 // SINTONÍA DE PÉTALOS</span>
+          <button id="btn-replay-seq" class="text-[10px] tracking-widest uppercase text-rose-300 hover:text-rose-200 underline underline-offset-4 cursor-pointer">
+            Repetir señal
+          </button>
+        </div>
+        <h3 class="serif-title italic text-3xl text-stone-100 mt-1 mb-2">Eco de las Cuatro Esencias</h3>
+        <p class="text-xs text-stone-300/90 leading-relaxed mb-5">
+          Memoriza el pulso lumínico del jardín y reprodúcelo tocando los nodos en el mismo orden.
+        </p>
+
+        <div class="grid grid-cols-2 gap-3 max-w-sm mx-auto my-2">
+          <button data-pad="0" class="seq-pad h-20 rounded-2xl border border-rose-500/30 bg-rose-950/30 hover:bg-rose-900/40 text-rose-200 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer">
+            <span class="text-base">❖</span>
+            <span class="text-[10px] tracking-[0.2em] uppercase">Carmesí</span>
+          </button>
+          <button data-pad="1" class="seq-pad h-20 rounded-2xl border border-amber-400/30 bg-amber-950/25 hover:bg-amber-900/35 text-amber-200 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer">
+            <span class="text-base">✦</span>
+            <span class="text-[10px] tracking-[0.2em] uppercase">Polen Oro</span>
+          </button>
+          <button data-pad="2" class="seq-pad h-20 rounded-2xl border border-cyan-400/30 bg-cyan-950/25 hover:bg-cyan-900/35 text-cyan-200 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer">
+            <span class="text-base">◈</span>
+            <span class="text-[10px] tracking-[0.2em] uppercase">Rocío</span>
+          </button>
+          <button data-pad="3" class="seq-pad h-20 rounded-2xl border border-emerald-400/30 bg-emerald-950/25 hover:bg-emerald-900/35 text-emerald-200 flex flex-col items-center justify-center gap-1 transition-all duration-200 cursor-pointer">
+            <span class="text-base">❧</span>
+            <span class="text-[10px] tracking-[0.2em] uppercase">Tallo</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    const targetSeq = [0, 2, 1, 3, 0];
+    let userSeq = [];
+    let isDemoPlaying = false;
+    const pads = stageBox.querySelectorAll('.seq-pad');
+
+    function lightPad(idx) {
+      const pad = pads[idx];
+      if (!pad) return;
+      pad.style.transform = 'scale(1.05)';
+      pad.style.boxShadow = '0 0 28px rgba(251, 113, 133, 0.75)';
+      pad.style.borderColor = '#fda4af';
+      pad.style.backgroundColor = 'rgba(225, 29, 72, 0.55)';
+      setTimeout(() => {
+        pad.style.transform = '';
+        pad.style.boxShadow = '';
+        pad.style.borderColor = '';
+        pad.style.backgroundColor = '';
+      }, 340);
+    }
+
+    function playDemoSequence() {
+      if (isDemoPlaying) return;
+      isDemoPlaying = true;
+      userSeq = [];
+      setFeedback('Observa la secuencia...', 'neutral');
+      targetSeq.forEach((padIdx, step) => {
+        setTimeout(() => {
+          lightPad(padIdx);
+          if (step === targetSeq.length - 1) {
+            setTimeout(() => {
+              isDemoPlaying = false;
+              setFeedback('Tu turno: repite los 5 pulsos en orden.', 'neutral');
+            }, 400);
+          }
+        }, 500 + step * 520);
+      });
+    }
+
+    document.getElementById('btn-replay-seq').addEventListener('click', playDemoSequence);
+
+    pads.forEach(pad => {
+      pad.addEventListener('click', () => {
+        if (isDemoPlaying || journey.solved[1]) return;
+        const idx = parseInt(pad.dataset.pad, 10);
+        lightPad(idx);
+        userSeq.push(idx);
+
+        const currentPos = userSeq.length - 1;
+        if (userSeq[currentPos] !== targetSeq[currentPos]) {
+          userSeq = [];
+          setFeedback('Discrepancia en el pulso. Reiniciando secuencia...', 'err');
+          setTimeout(playDemoSequence, 900);
+          return;
+        }
+
+        if (userSeq.length === targetSeq.length) {
+          journey.solved[1] = true;
+          shockPulse = 0.9;
+          setFeedback('Armonía completada. El sendero cede.', 'ok');
+          updateNextButton(true);
+        } else {
+          setFeedback(`Pulso ${userSeq.length} / ${targetSeq.length} correcto...`, 'neutral');
+        }
+      });
+    });
+
+    if (!alreadySolved) {
+      setTimeout(playDemoSequence, 450);
+    }
+  }
+
+  // PARADA 03: EL SELLO DEL UMBRAL (Mantener pulsado para cargar energía)
+  else if (num === 3) {
+    setFeedback(alreadySolved ? 'Sello abierto. El Secreto te espera.' : 'Mantén pulsado el núcleo sin soltar hasta completar el 100%.');
+    stageBox.innerHTML = `
+      <div class="flex flex-col items-center text-center">
+        <span class="text-[10px] tracking-[0.28em] uppercase text-stone-400">PARADA 03 // EL SELLO DEL UMBRAL</span>
+        <h3 class="serif-title italic text-3xl text-stone-100 mt-1 mb-2">Despertar la Latencia</h3>
+        <p class="text-xs text-stone-300/90 leading-relaxed max-w-md mb-6">
+          Mantén presionado el sello botánico para transferir tu pulso al secreto dormido al otro lado del velo.
+        </p>
+
+        <div class="relative flex items-center justify-center my-2">
+          <svg class="w-36 h-36 -rotate-90" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="3"></circle>
+            <circle id="seal-ring" cx="60" cy="60" r="52" fill="none" stroke="#fb7185" stroke-width="3.5"
+              stroke-dasharray="326.7" stroke-dashoffset="${alreadySolved ? '0' : '326.7'}" stroke-linecap="round"></circle>
+          </svg>
+          <button id="btn-hold-seal" class="absolute w-24 h-24 rounded-full bg-rose-950/70 hover:bg-rose-900/80 border border-rose-400/50 flex flex-col items-center justify-center text-rose-100 shadow-[0_0_30px_rgba(225,29,72,0.3)] transition-transform active:scale-95 cursor-pointer">
+            <span class="text-xl mb-0.5">✦</span>
+            <span id="seal-pct" class="text-[10px] tracking-widest uppercase">${alreadySolved ? '100%' : 'PULSAR'}</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    const holdBtn = document.getElementById('btn-hold-seal');
+    const sealRing = document.getElementById('seal-ring');
+    const sealPct = document.getElementById('seal-pct');
+    const CIRC = 326.7;
+    let charge = alreadySolved ? 1 : 0;
+    let holding = false;
+    let sealRaf = null;
+
+    function tickSeal() {
+      if (journey.solved[2]) return;
+      if (holding) {
+        charge = Math.min(1, charge + 0.013);
+        dispersion = (1 - charge) * 0.25;
+      } else {
+        charge = Math.max(0, charge - 0.022);
+      }
+
+      sealRing.style.strokeDashoffset = (CIRC * (1 - charge)).toFixed(1);
+      sealPct.textContent = charge > 0.01 ? Math.round(charge * 100) + '%' : 'PULSAR';
+
+      if (charge >= 1) {
+        journey.solved[2] = true;
+        holding = false;
+        dispersion = 0;
+        shockPulse = 1.25;
+        sealPct.textContent = 'ABIERTO';
+        setFeedback('Umbral desbloqueado. Ya puedes entrar al Secreto.', 'ok');
+        updateNextButton(true);
+        return;
+      }
+
+      if (holding || charge > 0) {
+        sealRaf = requestAnimationFrame(tickSeal);
+      }
+    }
+
+    const startHold = (e) => {
+      e.preventDefault();
+      if (journey.solved[2]) return;
+      holding = true;
+      setFeedback('Canalizando resonancia... no sueltes todavía.', 'neutral');
+      cancelAnimationFrame(sealRaf);
+      sealRaf = requestAnimationFrame(tickSeal);
+    };
+
+    const stopHold = () => {
+      if (!holding || journey.solved[2]) return;
+      holding = false;
+      setFeedback('Has soltado antes de tiempo. Mantén pulsado hasta el 100%.', 'err');
+    };
+
+    holdBtn.addEventListener('pointerdown', startHold);
+    addEventListener('pointerup', stopHold);
+    holdBtn.addEventListener('pointerleave', stopHold);
+  }
+}
+
+// Botón "Siguiente Parada" -> avanza o revela la Parada 04 (El Ramo)
+btnNextStop.addEventListener('click', () => {
+  if (journey.stop < 3 && journey.solved[journey.stop - 1]) {
+    renderStop(journey.stop + 1);
+  } else if (journey.stop === 3 && journey.solved[2]) {
+    // PARADA 04: REVELAR EL RAMO ORIGINAL INTACTO
+    journey.stop = 4;
+    shockPulse = 1.35;
+    pathOverlay.style.opacity = '0';
+    const hud = document.getElementById('hud');
+    const hint = document.getElementById('gesture-hint');
+    setTimeout(() => {
+      pathOverlay.style.display = 'none';
+      document.body.classList.remove('journey-active');
+      hud.style.opacity = '1';
+      hint.style.opacity = '1';
+      setTimeout(() => { hint.style.opacity = '0'; }, 6000);
+    }, 650);
+  }
+});
+
+// Botón "Comenzar el Camino" en la portada
+document.getElementById('btn-enter').addEventListener('click', () => {
+  document.body.classList.add('journey-active');
+  // Este clic es el gesto que autoriza al navegador a iniciar la canción.
+  startExperienceAudio();
+  const gate = document.getElementById('intro-gate');
+  gate.style.opacity = '0';
+  setTimeout(() => {
+    gate.style.display = 'none';
+    pathOverlay.classList.remove('hidden');
+    pathOverlay.classList.add('flex');
+    renderStop(1);
+  }, 650);
+});
+
+// ============================================================================
+// 7. INTERACTIVIDAD 3D (ÓRBITA, ZOOM, CAMPO MAGNÉTICO, MODOS Y PULSO)
+// ============================================================================
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth;
+  H = innerHeight;
+  cv.width = W * DPR;
+  cv.height = H * DPR;
+  gl.viewport(0, 0, cv.width, cv.height);
+}
+addEventListener('resize', resize);
+resize();
+
+const cam = {
+  rotY: 0,
+  rotX: 0.05,
+  targetRotY: 0,
+  targetRotX: 0.05,
+  zoom: 1.0,
+  targetZoom: 1.0,
+  dragging: false,
+  lastX: 0,
+  lastY: 0,
+  pinchDist: 0
+};
+
+const pointer = {
+  ndcX: 0,
+  ndcY: 0,
+  pressed: false
+};
+
+cv.addEventListener('pointerdown', (e) => {
+  cam.dragging = true;
+  cam.lastX = e.clientX;
+  cam.lastY = e.clientY;
+  pointer.pressed = true;
+});
+
+addEventListener('pointermove', (e) => {
+  pointer.ndcX = (e.clientX / W) * 2 - 1;
+  pointer.ndcY = -((e.clientY / H) * 2 - 1);
+  if (cam.dragging) {
+    const dx = e.clientX - cam.lastX;
+    const dy = e.clientY - cam.lastY;
+    cam.targetRotY += dx * 0.0065;
+    cam.targetRotX = clamp(cam.targetRotX + dy * 0.0055, -1.25, 1.25);
+    cam.lastX = e.clientX;
+    cam.lastY = e.clientY;
+  }
+});
+
+addEventListener('pointerup', () => {
+  cam.dragging = false;
+  pointer.pressed = false;
+});
+
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const factor = e.deltaY > 0 ? 0.92 : 1.08;
+  cam.targetZoom = clamp(cam.targetZoom * factor, 0.55, 3.2);
+}, { passive: false });
+
+cv.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) {
+    cam.pinchDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+  }
+}, { passive: true });
+
+cv.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 2) {
+    const d = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    if (cam.pinchDist > 0) {
+      cam.targetZoom = clamp(cam.targetZoom * (d / cam.pinchDist), 0.55, 3.2);
+    }
+    cam.pinchDist = d;
+  }
+}, { passive: true });
+
+let visualMode = 0;
+let dispersion = 0;
+let cursorForceBase = 0.5;
+let shockPulse = 0;
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    visualMode = parseInt(btn.dataset.mode, 10);
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.className = 'mode-btn px-2.5 py-1 rounded-full text-[10px] tracking-wider uppercase transition text-stone-400 hover:text-stone-200 cursor-pointer';
+    });
+    btn.className = 'mode-btn px-2.5 py-1 rounded-full text-[10px] tracking-wider uppercase transition bg-rose-500/30 text-rose-100 border border-rose-400/40 cursor-pointer';
+  });
+});
+
+const dispSlider = document.getElementById('disp-slider');
+const dispVal = document.getElementById('disp-val');
+dispSlider.addEventListener('input', () => {
+  dispersion = parseFloat(dispSlider.value);
+  dispVal.textContent = Math.round(dispersion * 100) + '%';
+});
+
+const forceSlider = document.getElementById('force-slider');
+const forceVal = document.getElementById('force-val');
+forceSlider.addEventListener('input', () => {
+  cursorForceBase = parseFloat(forceSlider.value);
+  forceVal.textContent = Math.round((cursorForceBase / 1.5) * 100) + '%';
+});
+
+document.getElementById('btn-pulse').addEventListener('click', () => {
+  shockPulse = 1.0;
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  cam.targetRotY = 0;
+  cam.targetRotX = 0.05;
+  cam.targetZoom = 1.0;
+  dispersion = 0;
+  dispSlider.value = 0;
+  dispVal.textContent = '0%';
+});
+
+const hudEl = document.getElementById('hud');
+const exitZenBtn = document.getElementById('btn-exit-zen');
+let zenMode = false;
+function toggleZen() {
+  zenMode = !zenMode;
+  hudEl.style.opacity = zenMode ? '0' : '1';
+  hudEl.querySelectorAll('.pointer-events-auto').forEach(el => {
+    el.style.pointerEvents = zenMode ? 'none' : 'auto';
+  });
+  exitZenBtn.style.opacity = zenMode ? '1' : '0';
+  exitZenBtn.style.pointerEvents = zenMode ? 'auto' : 'none';
+}
+document.getElementById('btn-zen').addEventListener('click', toggleZen);
+exitZenBtn.addEventListener('click', toggleZen);
+
+let paused = false;
+addEventListener('keydown', (e) => {
+  if (e.key === ' ') { paused = !paused; e.preventDefault(); }
+  if (e.key.toLowerCase() === 'h' && journey.stop === 4) toggleZen();
+});
+
+// ============================================================================
+// 8. BUCLE DE RENDERIZADO Y ANÁLISIS DE FRECUENCIAS
+// ============================================================================
+let t = 0, last = performance.now();
+let smoothBass = 0, smoothMid = 0, smoothHigh = 0;
+
+function frameLoop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!paused) t += dt;
+
+  cam.rotY += (cam.targetRotY - cam.rotY) * 0.08;
+  cam.rotX += (cam.targetRotX - cam.rotX) * 0.08;
+  cam.zoom += (cam.targetZoom - cam.zoom) * 0.09;
+  shockPulse *= 0.93;
+
+  let rawBass = 0, rawMid = 0, rawHigh = 0;
+  if (analyser && freqData && isPlaying) {
+    analyser.getByteFrequencyData(freqData);
+    for (let i = 0; i < 12; i++) rawBass += freqData[i];
+    for (let i = 12; i < 48; i++) rawMid += freqData[i];
+    for (let i = 48; i < 110; i++) rawHigh += freqData[i];
+    rawBass /= (12 * 255);
+    rawMid /= (36 * 255);
+    rawHigh /= (62 * 255);
+
+    if (eqBars.length) {
+      const bins = [2, 6, 14, 28, 45, 70];
+      eqBars.forEach((bar, idx) => {
+        const val = (freqData[bins[idx]] || 0) / 255;
+        bar.style.height = Math.max(15, val * 100) + '%';
+      });
+    }
+  } else {
+    rawBass = 0.12 + 0.08 * Math.sin(t * 1.6);
+    rawMid = 0.10 + 0.06 * Math.cos(t * 1.1);
+    rawHigh = 0.08 + 0.05 * Math.sin(t * 2.3);
+  }
+
+  smoothBass += (rawBass - smoothBass) * 0.18;
+  smoothMid += (rawMid - smoothMid) * 0.16;
+  smoothHigh += (rawHigh - smoothHigh) * 0.22;
+
+  const ay = Math.sin(t * 0.21) * 0.09 + cam.rotY;
+  const ax = Math.sin(t * 0.16 + 1.0) * 0.04 + cam.rotX;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+
+  const worldCursor = [
+    pointer.ndcX * 1.8 / cam.zoom,
+    (pointer.ndcY * 1.8 / cam.zoom) - 0.18,
+    0.25
+  ];
+  const invCursor = [
+    R[0] * worldCursor[0] + R[1] * worldCursor[1] + R[2] * worldCursor[2],
+    R[3] * worldCursor[0] + R[4] * worldCursor[1] + R[5] * worldCursor[2],
+    R[6] * worldCursor[0] + R[7] * worldCursor[1] + R[8] * worldCursor[2]
+  ];
+
+  const activeForce = pointer.pressed ? -cursorForceBase * 1.35 : cursorForceBase;
+
+  const asp = cv.width / cv.height;
+  gl.depthMask(true);
+  gl.clearColor(0.012, 0.008, 0.016, 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+
+  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniform1f(U.uT, t);
+  gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uF, Math.min(6 / 2.0, 6 * asp / 1.8));
+  gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5));
+  gl.uniform1f(U.uZoom, cam.zoom);
+  gl.uniform1f(U.uBass, smoothBass);
+  gl.uniform1f(U.uMid, smoothMid);
+  gl.uniform1f(U.uHigh, smoothHigh);
+  gl.uniform1f(U.uDisp, dispersion);
+  gl.uniform1f(U.uPulse, shockPulse);
+  gl.uniform1f(U.uForce, activeForce);
+  gl.uniform3fv(U.uCursor3D, invCursor);
+  gl.uniform1i(U.uMode, visualMode);
+
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  gl.uniform1f(U.uAlpha, 1.0);
+  gl.uniform1f(U.uBias, 0.0);
+  gl.uniform1f(U.uHair, -1.0);
+  bindBuf(B.pts);
+  gl.drawArrays(gl.POINTS, 0, B.pts.n);
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+
+  gl.uniform1f(U.uAlpha, 0.18 + smoothMid * 0.14);
+  gl.uniform1f(U.uHair, 0.0);
+  bindBuf(B.conn);
+  gl.drawArrays(gl.LINES, 0, B.conn.n);
+
+  gl.uniform1f(U.uAlpha, 0.72);
+  gl.uniform1f(U.uBias, 0.004);
+  gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
+  bindBuf(B.hair);
+  gl.drawArrays(gl.LINES, 0, B.hair.n);
+
+  requestAnimationFrame(frameLoop);
+}
+
+requestAnimationFrame(frameLoop);
+</script>
+</body>
+</html>
